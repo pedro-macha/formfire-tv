@@ -7,7 +7,7 @@ const NS = "urn:x-cast:app.formfire.game";
 const W = 1920, H = 1080;
 const C = {
   bg: "#0E0C0B", text: "#F6F1EC", muted: "#A89E95", outline: "#3A322B",
-  ember: "#FF6B3D", gold: "#FFC247", cool: "#9AD8FF", knee: "#B99CFF",
+  ember: "#FF6B3D", gold: "#FFC247",
 };
 const DISPLAY = '800 {s}px "Big Shoulders Display", "Barlow", sans-serif';
 const UI = '700 {s}px "Barlow", sans-serif';
@@ -176,41 +176,41 @@ function drawBeam(b, cy, t) {
   text("▼ SQUAT ▼", W / 2, y + 40, DISPLAY, 38, rgba(C.text, a));
 }
 
-function foot(cx, cy, s, k) {
-  g.beginPath();
-  g.ellipse(cx, cy + s * 0.25 * k, s * 0.475 * k, s * 0.775 * k, 0, 0, Math.PI * 2);
-  g.moveTo(cx + s * 0.425 * k, cy - s * 0.78 * k);
-  g.ellipse(cx, cy - s * 0.78 * k, s * 0.425 * k, s * 0.36 * k, 0, 0, Math.PI * 2);
-}
-
 function drawStep(f, b, cx, cy, r, t, lead) {
-  const color = C.cool;
-  const a = t.s ? 1 : 0.6 + 0.4 * t.a;
-  const s = r * 1.15;
-  foot(cx, cy, s, 1);
-  g.fillStyle = rgba(color, (0.25 + 0.6 * t.a) * a); g.fill();
-  g.strokeStyle = rgba(color, t.s ? 1 : 0.85 * a); g.lineWidth = t.s ? 5 : 3; g.stroke();
-  for (let k = 0; k < 4; k++) {
-    circle(cx + (k - 1.5) * s * 0.25, cy - s * 1.35 + Math.abs(k - 1.5) * s * 0.08, s * 0.12, rgba(color, 0.9 * a));
+  // A pad on the floor in its side's colour, an arrow the way to go; it
+  // fills as the beat nears, a thick ring tightening onto it.
+  const color = handColor(t.h);
+  const a = t.s ? 1 : 0.55 + 0.45 * t.a;
+  const pw = r * 2.3, ph = r * 0.95;
+  const pad = (k) => { g.beginPath(); g.ellipse(cx, cy, pw * k / 2, ph * k / 2, 0, 0, Math.PI * 2); };
+  pad(1); g.fillStyle = rgba(color, 0.12 * a); g.fill();
+  const fill = t.s ? 1 : t.a;
+  if (fill > 0) { pad(fill); g.fillStyle = rgba(color, (t.s ? 0.85 : 0.35 + 0.4 * fill) * a); g.fill(); }
+  pad(1); g.strokeStyle = rgba(color, t.s ? 1 : 0.9 * a); g.lineWidth = t.s ? 6 : 4; g.stroke();
+  if (t.a < 1 && !t.s) {
+    pad(1 + 0.6 * (1 - t.a));
+    g.strokeStyle = rgba(color, 0.25 + 0.7 * t.a); g.lineWidth = 7; g.stroke();
   }
-  if (t.a < 1) {
-    foot(cx, cy, s, 1 + 0.35 * (1 - t.a));
-    g.strokeStyle = rgba(color, 0.3 + 0.6 * t.a); g.lineWidth = 3; g.stroke();
-  }
+  // (The engine's dir is body space: +x is the person's left, on screen right.)
   const way = t.dir ? (t.dir[0] >= 0 ? 1 : -1) : 1;
-  // From your foot to it, for the step that's next.
+  const ah = ph * 0.32, aw = ph * 0.38;
+  g.beginPath();
+  g.moveTo(cx - way * aw * 0.6, cy - ah); g.lineTo(cx + way * aw * 0.6, cy); g.lineTo(cx - way * aw * 0.6, cy + ah);
+  g.strokeStyle = fill > 0.6 ? "rgba(20,10,5,0.9)" : rgba(color, a);
+  g.lineWidth = Math.max(4, r * 0.16); g.lineCap = "round"; g.lineJoin = "round"; g.stroke();
+  // From your foot to it, for the step that's next, when the foot is a way off.
   const lm = f.lm, ankle = t.h === "right" ? 28 : 27;
   if (lead && lm && t.a > 0.25 && lm[ankle * 3 + 2] >= 0.3) {
     const from = b.map(lm[ankle * 3], lm[ankle * 3 + 1]);
     const gap = [cx - from[0], cy - from[1]];
     const dist = Math.hypot(gap[0], gap[1]);
-    if (dist > s * 1.4) {
+    if (dist > pw * 0.8) {
       const u = [gap[0] / dist, gap[1] / dist], n = [-u[1], u[0]];
       const phase = (t.a * 4) % 1;
       for (let k = 0; k < 3; k++) {
         const fk = (k + phase) / 3;
-        const p = [from[0] + u[0] * (s * 0.4 + (dist - s * 1.4) * fk), from[1] + u[1] * (s * 0.4 + (dist - s * 1.4) * fk)];
-        const arm = s * 0.28;
+        const p = [from[0] + u[0] * (r * 0.4 + (dist - pw * 0.6) * fk), from[1] + u[1] * (r * 0.4 + (dist - pw * 0.6) * fk)];
+        const arm = r * 0.3;
         g.beginPath();
         g.moveTo(p[0] - u[0] * arm + n[0] * arm, p[1] - u[1] * arm + n[1] * arm);
         g.lineTo(p[0], p[1]);
@@ -219,12 +219,14 @@ function drawStep(f, b, cx, cy, r, t, lead) {
       }
     }
   }
-  // (The engine's dir is body space: +x is the person's left, on screen right.)
-  text(way > 0 ? "STEP ›" : "‹ STEP", cx, cy + s * 1.45, DISPLAY, Math.max(24, Math.min(40, r * 0.6)), rgba(color, a), "center", "top");
+  const size = Math.max(24, Math.min(40, r * 0.6));
+  const below = cy + ph * 0.8 + 4;
+  const y = below + size <= H ? below : cy - ph * 0.8 - 4 - size;
+  text(way > 0 ? "STEP ›" : "‹ STEP", cx, y, DISPLAY, size, rgba(color, a), "center", "top");
 }
 
 function drawKnee(cx, cy, r, t) {
-  const color = C.knee;
+  const color = handColor(t.h);
   const a = t.s ? 1 : 0.3 + 0.5 * t.a;
   const rr = (k) => {
     const w = r * 1.3 * k, h = r * 1.7 * k, rad = r * 0.3 * k;
@@ -278,13 +280,15 @@ function drawPoints(f, b) {
   const lm = f.lm;
   if (!lm || f.phase !== "play") return;
   const kinds = new Set(f.targets.map((t) => t.k));
-  const dot = (i, color, r) => {
+  // Knees and feet in their side's colour, bigger while their target is due.
+  const dot = (i, kind, hand) => {
     if (lm[i * 3 + 2] < 0.3) return;
     const p = b.map(lm[i * 3], lm[i * 3 + 1]);
-    circle(p[0], p[1], r, rgba(color, 0.9));
+    const now = f.targets.some((t) => t.k === kind && t.h === hand && t.s);
+    circle(p[0], p[1], now ? 21 : 14, rgba(handColor(hand), 0.9));
   };
-  if (kinds.has("knee")) { dot(25, C.knee, 14); dot(26, C.knee, 14); }
-  if (kinds.has("step")) { dot(27, C.cool, 14); dot(28, C.cool, 14); }
+  if (kinds.has("knee")) { dot(25, "knee", "left"); dot(26, "knee", "right"); }
+  if (kinds.has("step")) { dot(27, "step", "left"); dot(28, "step", "right"); }
   if (kinds.has("knee")) return; // a fist on a knee mark says "punch it"
   for (const [e, w, hand] of [[13, 15, "left"], [14, 16, "right"]]) {
     if (lm[w * 3 + 2] < 0.5) continue;
@@ -298,7 +302,7 @@ function drawPoints(f, b) {
 function drawBursts(f, b) {
   for (const s of f.bursts || []) {
     const [cx, cy] = b.map(s.x, s.y);
-    const color = s.k === "knee" ? C.knee : s.k === "step" ? C.cool : handColor(s.h);
+    const color = handColor(s.h);
     circle(cx, cy, 28 + 110 * s.age, null, rgba(color, 1 - s.age), 6 * (1 - s.age));
     const word = { perfect: ["PERFECT", C.ember], great: ["GREAT", C.text], good: ["GOOD", C.muted] }[s.g];
     const lift = s.k === "step" ? s.r * b.scale * 2.2 : 0;
@@ -338,8 +342,9 @@ function drawMove(f) {
   if (!d || !(f.phase === "play" || f.phase === "countdown")) return;
   const cx = 330;
   const [id, mirror, t] = Demo.demoAt(d, f.beat || 0);
-  const move = book[id];
-  if (move) drawFigure(Demo.pose(move, ((t % move.beats) + move.beats) % move.beats, mirror), cx, 390, 115);
+  // The figure only while the move is new (learned: the name is enough).
+  const move = d.first ? book[id] : null;
+  if (move) drawFigure(Demo.pose(move, ((t % move.beats) + move.beats) % move.beats, mirror, Demo.grooveFor(f.sectionId)), cx, 360, 115);
   let y = 760;
   if (d.name) {
     text(d.name.toUpperCase(), cx, y, DISPLAY, 60, C.text);
@@ -360,35 +365,143 @@ function drawMove(f) {
   if (next) text(next, cx, y, UI, 34, C.gold);
 }
 
-/** The demo figure, `u` pixels an arm length, the head's top near (cx, top). */
+/** A tapered capsule from a (width wa) to b (width wb), added to the current path. */
+function limb(a, b, wa, wb) {
+  const d = [b[0] - a[0], b[1] - a[1]];
+  const l = Math.hypot(d[0], d[1]);
+  g.moveTo(a[0] + wa / 2, a[1]); g.arc(a[0], a[1], wa / 2, 0, Math.PI * 2);
+  g.moveTo(b[0] + wb / 2, b[1]); g.arc(b[0], b[1], wb / 2, 0, Math.PI * 2);
+  if (l < 1e-3) return;
+  const n = [-d[1] / l, d[0] / l];
+  const pts = clockwise([
+    [a[0] + n[0] * wa / 2, a[1] + n[1] * wa / 2], [b[0] + n[0] * wb / 2, b[1] + n[1] * wb / 2],
+    [b[0] - n[0] * wb / 2, b[1] - n[1] * wb / 2], [a[0] - n[0] * wa / 2, a[1] - n[1] * wa / 2],
+  ]);
+  g.moveTo(pts[0][0], pts[0][1]);
+  for (const p of pts.slice(1)) g.lineTo(p[0], p[1]);
+  g.closePath();
+}
+
+/** Twice the signed area (positive: clockwise on screen). */
+function area(pts) {
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i + 1) % pts.length];
+    a += p[0] * q[1] - q[0] * p[1];
+  }
+  return a;
+}
+
+/** Wound clockwise on screen, as arcs are: one path then fills as one (no holes). */
+function clockwise(pts) {
+  return area(pts) >= 0 ? pts : pts.slice().reverse();
+}
+
+/** Mix two #rrggbb colours. */
+function mix(a, b, k) {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const ch = (s) => Math.round(((pa >> s) & 255) * (1 - k) + ((pb >> s) & 255) * k);
+  return "#" + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+}
+
+/** The figure's proportions (mannequin.dart mannequinWidths: a test keeps them equal). */
+const MANNEQUIN_W = {
+  upperArm: [0.3, 0.23],
+  forearm: [0.23, 0.17],
+  fist: [0.16],
+  thigh: [0.44, 0.3],
+  shin: [0.3, 0.2],
+  shoe: [0.2, 0.15],
+  neck: [0.28, 0.24],
+  head: [0.5, 0.62],
+  shoulder: [0.13],
+  torso: [0.1, 0.36, 0.12],
+  outline: [0.05],
+};
+
+/**
+ * The mannequin (app/lib/ui/widgets/mannequin.dart: keep in step). `j` has
+ * head, sh, elbows, hands, hips, knees, ankles, toes in screen pixels;
+ * `unit` is the shoulder width; `lit` the working parts. Like the phone's
+ * demo figure: the body at 75% over the outline colour, each part outlined
+ * under its fill (so only the outer edge shows).
+ */
+function mannequin(j, unit, lit) {
+  const EDGE = "#0E0C0B", BODY = "#A89E95", A = 0.75;
+  const w = (k, i = 0) => unit * MANNEQUIN_W[k][i];
+  const side = (i) => (i === 0 ? C.gold : C.text);
+  // Colour c at alpha a over the outline colour, as the phone's solid().
+  const solid = (c, a) => mix(EDGE, c, a);
+  const limbColor = (i, on) => (on ? side(i) : solid(mix(BODY, side(i), 0.3), A + (1 - A) * 0.3));
+  const draw = (color, on) => {
+    if (on) {
+      g.save(); g.shadowColor = rgba(color, 0.55); g.shadowBlur = unit * 0.24;
+      g.fillStyle = rgba(color, 0.55); g.fill("nonzero"); g.restore();
+    }
+    g.strokeStyle = EDGE; g.lineWidth = Math.max(2, w("outline")); g.lineJoin = "round"; g.stroke();
+    g.fillStyle = color; g.fill("nonzero");
+  };
+  for (let i = 0; i < 2; i++) {
+    const kneeOn = lit.has("knee" + i), feetOn = lit.has("feet");
+    g.beginPath(); limb(j.hips[i], j.knees[i], w("thigh"), w("thigh", 1)); draw(limbColor(i, kneeOn), kneeOn);
+    g.beginPath(); limb(j.knees[i], j.ankles[i], w("shin"), w("shin", 1));
+    limb(j.ankles[i], j.toes[i], w("shoe"), w("shoe", 1));
+    draw(limbColor(i, feetOn), feetOn);
+  }
+  const P = (o, k = 1) => [o[0] * k, o[1] * k];
+  const S = (...v) => v.reduce((s, o) => [s[0] + o[0], s[1] + o[1]], [0, 0]);
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  const [sl, sr] = j.sh, [hl, hr] = j.hips;
+  const sm = P(S(sl, sr), 0.5), hm = P(S(hl, hr), 0.5);
+  const down = S(hm, P(sm, -1));
+  const dl = Math.hypot(down[0], down[1]);
+  const up = dl < 1e-3 ? [0, 1] : P(down, 1 / dl);
+  g.beginPath(); limb(sm, S(sm, P(S(j.head, P(sm, -1)), 0.55)), w("neck"), w("neck", 1)); draw(solid(BODY, A), false);
+  let across = [-up[1], up[0]];
+  if (area([S(sm, across), S(hm, across), S(hm, P(across, -1)), S(sm, P(across, -1))]) < 0) across = P(across, -1);
+  const half = (a, b) => Math.abs(dot(S(a, P(b, -1)), across)) / 2;
+  const along = (a, m) => dot(S(a, P(m, -1)), up);
+  const sh = half(sl, sr) + w("torso"), hh = half(hl, hr) + w("torso", 2);
+  const slOut = dot(S(sl, P(sr, -1)), across) >= 0;
+  const [sa, sb] = slOut ? [sl, sr] : [sr, sl], [ha, hb] = slOut ? [hl, hr] : [hr, hl];
+  const cA = S(sm, P(up, along(sa, sm)), P(across, sh)), cB = S(sm, P(up, along(sb, sm)), P(across, -sh));
+  const waistA = S(sm, P(down, 0.62), P(across, w("torso", 1))), waistB = S(sm, P(down, 0.62), P(across, -w("torso", 1)));
+  const hipA = S(hm, P(up, along(ha, hm)), P(across, hh)), hipB = S(hm, P(up, along(hb, hm)), P(across, -hh));
+  const q = (c, e) => g.quadraticCurveTo(c[0], c[1], e[0], e[1]);
+  g.beginPath();
+  g.moveTo(cA[0], cA[1]);
+  q(S(cA, P(down, 0.3)), waistA);
+  q(S(hipA, P(up, -unit * 0.05)), hipA);
+  q(S(hm, P(up, unit * 0.18)), hipB);
+  q(S(hipB, P(up, -unit * 0.05)), waistB);
+  q(S(cB, P(down, 0.3)), cB);
+  q(S(sm, P(up, -unit * 0.08)), cA);
+  g.closePath();
+  for (const s of [sl, sr]) { g.moveTo(s[0] + w("shoulder"), s[1]); g.arc(s[0], s[1], w("shoulder"), 0, Math.PI * 2); }
+  const bodyOn = lit.has("body");
+  draw(bodyOn ? solid(mix(BODY, C.gold, 0.5), A + (1 - A) * 0.5) : solid(BODY, A), bodyOn);
+  g.save();
+  g.translate(j.head[0], j.head[1]);
+  g.rotate(Math.atan2(-up[0], up[1]));
+  g.beginPath(); g.ellipse(0, 0, w("head") / 2, w("head", 1) / 2, 0, 0, Math.PI * 2);
+  draw(solid(BODY, A), false);
+  g.restore();
+  for (let i = 0; i < 2; i++) {
+    const on = lit.has("hand" + i), h = j.hands[i];
+    g.beginPath();
+    limb(j.sh[i], j.elbows[i], w("upperArm"), w("upperArm", 1));
+    limb(j.elbows[i], h, w("forearm"), w("forearm", 1));
+    g.moveTo(h[0] + w("fist"), h[1]); g.arc(h[0], h[1], w("fist"), 0, Math.PI * 2);
+    draw(limbColor(i, on), on);
+  }
+}
+
+/** The demo figure, `u` pixels an arm length, its shoulders' middle at (cx, cy). */
 function drawFigure(p, cx, cy, u) {
   const m = (q) => [cx + q[0] * u, cy - q[1] * u];
-  const lit = (k) => p.active.has(k);
-  const bone = (a, b, color, on) => {
-    const A = m(a), B = m(b);
-    g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]);
-    g.strokeStyle = on ? color : rgba(color, 0.35); g.lineWidth = on ? 16 : 12; g.lineCap = "round"; g.stroke();
-  };
-  const body = lit("body");
-  const midS = [(p.sh[0][0] + p.sh[1][0]) / 2, (p.sh[0][1] + p.sh[1][1]) / 2];
-  const midH = [(p.hips[0][0] + p.hips[1][0]) / 2, (p.hips[0][1] + p.hips[1][1]) / 2];
-  bone(p.sh[0], p.sh[1], C.muted, body);
-  bone(midS, midH, C.muted, body);
-  bone(p.hips[0], p.hips[1], C.muted, body);
-  const h = m(p.head);
-  circle(h[0], h[1], u * 0.22, rgba(C.muted, 0.55));
-  for (let i = 0; i < 2; i++) {
-    bone(p.hips[i], p.knees[i], C.knee, lit("knee" + i));
-    bone(p.knees[i], p.feet[i], C.cool, lit("feet"));
-    if (lit("knee" + i)) { const k = m(p.knees[i]); circle(k[0], k[1], 22, C.knee); }
-    if (lit("feet")) { const k = m(p.feet[i]); circle(k[0], k[1], 18, C.cool); }
-  }
-  for (let i = 0; i < 2; i++) {
-    const color = i === 0 ? C.gold : C.text;
-    bone(p.sh[i], p.hands[i], color, lit("hand" + i));
-    const k = m(p.hands[i]);
-    circle(k[0], k[1], lit("hand" + i) ? 24 : 16, rgba(color, lit("hand" + i) ? 1 : 0.4));
-  }
+  const mm = (l) => l.map(m);
+  mannequin({ head: m(p.head), sh: mm(p.sh), elbows: mm(p.elbows), hands: mm(p.hands), hips: mm(p.hips),
+    knees: mm(p.knees), ankles: mm(p.feet), toes: mm(p.toes) }, 0.6 * u, p.active);
 }
 
 function panel(title, body, progress) {

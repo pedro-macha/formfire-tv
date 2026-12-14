@@ -54,12 +54,46 @@ const Demo = (() => {
     ];
   }
 
-  /** The figure doing `move` at beat `t` into it (looping), mirrored or not. */
-  function pose(move, t, mirror) {
+  /**
+   * The middle joint of a limb from a to c (bones l1, l2), bending toward
+   * pref; crossing the limb's line smoothly; soften keeps small bends small
+   * (punch_demo.dart bendJoint: keep in step).
+   */
+  function bendJoint(a, c, l1, l2, pref, soften = false) {
+    const d = [c[0] - a[0], c[1] - a[1]];
+    let dist = Math.hypot(d[0], d[1]);
+    const pl = Math.max(Math.hypot(pref[0], pref[1]), 1e-6);
+    if (dist < 1e-9) return [a[0] + (pref[0] / pl) * l1, a[1] + (pref[1] / pl) * l1];
+    const u = [d[0] / dist, d[1] / dist];
+    dist = Math.min(dist, l1 + l2 - 1e-4);
+    const x = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist);
+    let h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+    if (soften) h *= clamp(h / 0.5, 0.3, 1);
+    const n = [-u[1], u[0]];
+    const BAND = 0.35;
+    const side = ((n[0] * pref[0] + n[1] * pref[1]) / pl + BAND) / (2 * BAND);
+    const k = side <= 0 ? 0 : side >= 1 ? 1 : side * side * (3 - 2 * side);
+    const joint = [a[0] + u[0] * x + n[0] * h * (2 * k - 1), a[1] + u[1] * x + n[1] * h * (2 * k - 1)];
+    const f = clamp(Math.hypot(d[0], d[1]) / 0.45, 0, 1);
+    const e = lerp([a[0] + (pref[0] / pl) * l1, a[1] + (pref[1] / pl) * l1], joint, f * f * (3 - 2 * f));
+    const te = Math.hypot(e[0] - c[0], e[1] - c[1]);
+    return te > l2 ? [c[0] + ((e[0] - c[0]) / te) * l2, c[1] + ((e[1] - c[1]) / te) * l2] : e;
+  }
+
+  /** How much the figure grooves in each part of the song. */
+  function grooveFor(section) {
+    return { intro: 0.3, warm: 0.45, verse: 0.65, build: 0.8, drop: 1.0, breakdown: 0.4, outro: 0.4 }[section] ?? 0.5;
+  }
+
+  /** The figure doing `move` at beat `t` into it (looping), mirrored or not, grooving. */
+  function pose(move, t, mirror, groove = 0) {
     const beats = Math.max(1, move.beats);
     t = ((t % beats) + beats) % beats;
     const acts = move.acts.map((a) => (mirror ? Object.assign({}, a, { side: 1 - a.side }) : a));
     const sx = (side) => (side === 0 ? 1 : -1);
+    const phase = t - Math.floor(t);
+    const dip = groove * 0.07 * (0.5 + 0.5 * Math.cos(2 * Math.PI * phase));
+    const sway = groove * 0.06 * Math.sin(Math.PI * t);
     const steps = acts.filter((a) => a.what === "step").sort((a, b) => a.b - b.b);
     const stance = 0.16;
     let shift = 0, bounce = 0;
@@ -86,6 +120,7 @@ const Demo = (() => {
         c = c1;
       }
     }
+    shift += sway * (steps.length ? 0.4 : 1);
     const active = new Set();
     if (steps.some((s) => weight(t, s.b, 0.7, 0.15, 0.5) > 0.3)) active.add("feet");
     let drop = 0;
@@ -95,26 +130,31 @@ const Demo = (() => {
       drop = Math.max(drop, 0.45 * w);
       if (w > 0.3) active.add("body");
     }
-    drop = Math.max(drop, bounce);
-    const sh = [[shift + 0.3, -drop], [shift - 0.3, -drop]];
+    drop = Math.max(drop, bounce) + dip;
+    const tilt = groove * 0.035 * Math.sin(Math.PI * t);
+    const chest = shift - 0.4 * sway * (steps.length ? 0.4 : 1);
+    const sh = [[chest + 0.3, -drop + tilt], [chest - 0.3, -drop - tilt]];
     const hips = [[shift + 0.2, -1 - drop], [shift - 0.2, -1 - drop]];
     const feet = [[footX[0], -2.6 + lift[0]], [footX[1], -2.6 + lift[1]]];
-    const knees = [
-      [(hips[0][0] + feet[0][0]) / 2 + drop * 0.6, (hips[0][1] + feet[0][1]) / 2 + drop * 0.4],
-      [(hips[1][0] + feet[1][0]) / 2 - drop * 0.6, (hips[1][1] + feet[1][1]) / 2 + drop * 0.4],
-    ];
-    for (let i = 0; i < 2; i++) knees[i] = add(knees[i], [sx(i) * lift[i] * 0.5, lift[i] * 0.3]);
+    const knees = [0, 1].map((i) => bendJoint(hips[i], feet[i], 0.8, 0.8, [sx(i), 0.15], true));
+    const pointed = [lift[0] / 0.2, lift[1] / 0.2];
     for (const a of acts) {
       if (a.what !== "knee") continue;
       const w = weight(t, a.b, 0.5, 0.15, 0.5);
       if (w <= 0) continue;
       const i = a.side;
-      const up = [hips[i][0] + sx(i) * 0.05, hips[i][1] - 0.1];
+      const up = [hips[i][0] + sx(i) * 0.25, hips[i][1] + 0.05];
       knees[i] = lerp(knees[i], up, w);
-      feet[i] = lerp(feet[i], add(up, [0, -0.75]), w);
+      feet[i] = lerp(feet[i], add(up, [sx(i) * 0.05, -0.7]), w);
+      pointed[i] = Math.max(pointed[i], w);
       if (w > 0.3) active.add("knee" + i);
     }
-    const rest = [add(sh[0], [0.05, -0.95]), add(sh[1], [-0.05, -0.95])];
+    const toes = [0, 1].map((i) =>
+      lerp(add(feet[i], [sx(i) * 0.07, -0.13]), add(feet[i], [sx(i) * 0.02, -0.19]), clamp(pointed[i], 0, 1)));
+    const guarding = acts.some((a) => a.what === "punch" || a.what === "slash" || a.what === "path");
+    const rest = [0, 1].map((i) => guarding
+      ? add(sh[i], [-sx(i) * 0.15, -0.02])
+      : add(sh[i], [sx(i) * 0.1 + groove * 0.06 * Math.sin(Math.PI * t + i * Math.PI), -0.92]));
     const hands = [rest[0], rest[1]];
     const best = [0, 0];
     const place = (side, p) => add(sh[side], [sx(side) * p[0], p[1]]);
@@ -139,7 +179,9 @@ const Demo = (() => {
       }
     }
     for (let i = 0; i < 2; i++) if (best[i] > 0.3) active.add("hand" + i);
-    return { sh, hands, hips, knees, feet, head: [shift, 0.55 - drop], active };
+    const elbows = [0, 1].map((i) => bendJoint(sh[i], hands[i], 0.52, 0.52, [sx(i) * 0.8, -1]));
+    const nod = groove * 0.03 * (0.5 + 0.5 * Math.cos(2 * Math.PI * phase));
+    return { sh, elbows, hands, hips, knees, feet, toes, head: [chest, 0.55 - drop - nod], active };
   }
 
   /** What the figure shows at song beat k (DanceView.demoAt in the app). */
@@ -148,5 +190,5 @@ const Demo = (() => {
     return [d.id, d.mirror, d.beat + (k - Math.floor(k))];
   }
 
-  return { parseBook, pose, demoAt };
+  return { parseBook, pose, demoAt, grooveFor };
 })();
