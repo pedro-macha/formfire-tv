@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- Formfire on a TV over Google Cast (docs/TARGET_PUNCH.md, TV mode).
+     The phone sends the round's state (lib/platform/cast_frame.dart); this
+     page draws it. Open with ?demo locally to play recorded frames. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Formfire</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    @font-face { font-family: "Big Shoulders Display"; src: url("fonts/BigShouldersDisplay-ExtraBold.ttf"); font-weight: 800; }
+    @font-face { font-family: "Barlow"; src: url("fonts/Barlow-SemiBold.ttf"); font-weight: 600; }
+    @font-face { font-family: "Barlow"; src: url("fonts/Barlow-Bold.ttf"); font-weight: 700; }
+    html, body { margin: 0; height: 100%; background: #0E0C0B; overflow: hidden; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+  </style>
+  <script>
+    // The Cast receiver library, only on a TV (not when trying it locally).
+    if (!/[?&]demo\b/.test(location.search)) {
+      document.write('<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"><\/script>');
+    }
+  </script>
+</head>
+<body>
+  <canvas id="tv"></canvas>
+  <script src="demo.js"></script>
+  <script src="receiver.js"></script>
+</body>
+</html>
